@@ -321,9 +321,16 @@
   <div class="drawer-list" id="drawerList"></div>
   <div class="drawer-foot">Pigeon · messages you own · v0.1</div>
 </nav>
-<div class="contacts-modal" id="contactsModal">
-  <div class="cm-head"><b>Contacts</b><button class="icon-btn" id="cmClose"></button></div>
-  <div class="cm-body" id="cmBody"></div>
+<div class="contacts-modal" id="newChatModal">
+  <div class="cm-head"><b>New chat</b><button class="icon-btn" id="ncClose" title="Close"></button></div>
+  <div class="cm-body" style="padding:14px 16px">
+    <div style="color:var(--text-3);font-size:.82rem;margin-bottom:9px">Add someone by their Nostr key or pod</div>
+    <div style="display:flex;gap:8px">
+      <input id="ncInput" placeholder="npub1… · 64-hex · https://…/card#me" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-1);font-size:.9rem"/>
+      <button id="ncFind" style="background:var(--tg,#3390ec);color:#fff;border:0;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer">Find</button>
+    </div>
+    <div id="ncResult" style="margin-top:14px"></div>
+  </div>
 </div>
 
 <script>
@@ -746,10 +753,14 @@ function render(){
 $('menuBtn').innerHTML=ic('menu');
 $('searchIco').innerHTML=ic('search');
 $('fab').innerHTML=ic('pencil');
+$('ncClose').innerHTML='✕';
 $('searchInput').oninput=e=>{ searchQ=e.target.value.toLowerCase().trim(); renderSidebar(); };
 $('menuBtn').onclick=openDrawer;
-$('scrim').onclick=()=>{ closeDrawer(); closeContacts(); };
-$('fab').onclick=()=>$('searchInput').focus();
+$('scrim').onclick=()=>{ closeDrawer(); closeNewChat(); };
+$('fab').onclick=openNewChat;
+$('ncClose').onclick=closeNewChat;
+$('ncFind').onclick=ncFind;
+$('ncInput').addEventListener('keydown',e=>{ if(e.key==='Enter') ncFind(); });
 document.addEventListener('click',e=>{
   if(!e.target.closest('#emojiPop')&&e.target.id!=='emojiBtn'&&!e.target.closest('#emojiBtn')) $('emojiPop')?.classList.remove('open');
   if(!e.target.closest('#ctx')) closeCtx();
@@ -938,8 +949,47 @@ function renderAccount(){
 const ROSTER_RESOLVER='https://nostr.social';
 const DUMMY_CONTACT={name:'Solid Social',pod:'https://solid.social/',bridged:true,pubkey:'demo',dummy:true};
 function cmHost(u){ try{ return new URL(u).host; }catch{ return u||''; } }
-function openContacts(){ folder='contacts'; closeDrawer(); renderFolders(); renderSidebar(); }
-function closeContacts(){}
+/* New chat — add a contact by npub / hex key or WebID / pod URL (replaces the old prompt) */
+function openNewChat(){ closeDrawer(); $('newChatModal').classList.add('open'); $('scrim').classList.add('show'); $('ncResult').innerHTML=''; const i=$('ncInput'); if(i){ i.value=''; setTimeout(()=>i.focus(),60); } }
+function closeNewChat(){ const m=$('newChatModal'); if(m) m.classList.remove('open'); $('scrim').classList.remove('show'); }
+function b32npub(s){ try{ const B='qpzry9x8gf2tvdw0s3jn54khce6mua7l'; s=s.toLowerCase(); const p=s.lastIndexOf('1'); if(p<1)return null; const w=[]; for(const c of s.slice(p+1)){const v=B.indexOf(c); if(v<0)return null; w.push(v);} let a=0,b=0,o=[]; for(const x of w.slice(0,-6)){a=(a<<5)|x;b+=5;while(b>=8){b-=8;o.push((a>>b)&0xff);}} return o.length===32? o.map(x=>x.toString(16).padStart(2,'0')).join('') : null; }catch{return null;} }
+async function ncFind(){
+  const raw=(($('ncInput')||{}).value||'').trim().replace(/^nostr:/i,'');
+  const R=$('ncResult'); const note=t=>`<div style="color:var(--text-3);font-size:.85rem">${t}</div>`;
+  if(!raw){ R.innerHTML=''; return; }
+  R.innerHTML=note('Resolving…');
+  let pubkey=null;
+  if(/^npub1/i.test(raw)) pubkey=b32npub(raw);
+  else if(/^[0-9a-f]{64}$/i.test(raw)) pubkey=raw.toLowerCase();
+  else if(/^https?:\/\//i.test(raw)){
+    try{ const r=await fetch(raw,{headers:{Accept:'text/turtle, application/ld+json;q=0.9, */*;q=0.8'}}); if(r.ok){ const ks=window.Bridges.keysInProfile(await r.text()); pubkey=ks[0]||null; } }catch{}
+    if(!pubkey){ R.innerHTML=note('No Nostr key found in that profile.'); return; }
+  }
+  if(!pubkey){ R.innerHTML=note('Enter an npub, 64-char hex key, or a WebID / pod URL.'); return; }
+  const resolver=isLocalPod()?POD.origin:ROSTER_RESOLVER;
+  const c=(await window.Bridges.resolveDid(pubkey,{resolver}).catch(()=>null))||{}; c.pubkey=pubkey;
+  ncShow(c);
+}
+function ncShow(c){
+  const ready=!!c.bridged, nm=c.name||c.pubkey.slice(0,12)+'…';
+  $('ncResult').innerHTML=`<div style="display:flex;align-items:center;gap:11px;padding:10px;border:1px solid var(--border);border-radius:12px">
+    <div class="av" style="width:46px;height:46px;flex:0 0 46px;background:${grad(nm)}">${c.picture?`<img src="${esc(c.picture)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`:ini(nm)}</div>
+    <div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm)}</b>
+      <small style="color:var(--text-3)">${c.pod?'📦 '+esc(cmHost(c.pod)):'no storage yet'} · ${ready?'Ready':'Invite'}</small></div>
+    <button id="ncAdd" style="background:var(--tg,#3390ec);color:#fff;border:0;border-radius:9px;padding:9px 16px;font-weight:600;cursor:pointer">Add</button></div>`;
+  $('ncAdd').onclick=()=>ncAdd(c.pubkey);
+}
+async function ncAdd(pubkey){
+  if(!(window.nostr&&window.nostr.signEvent)){ alert('Sign in first to save contacts.'); return; }
+  const me=await myPubkey(); if(!me){ alert('Sign in first.'); return; }
+  const merged=new Set((await relayFollows(me)).follows); merged.add(pubkey);
+  const ev={kind:3,created_at:Math.floor(Date.now()/1000),tags:[...merged].map(p=>['p',p]),content:''};
+  let signed; try{ signed=await window.nostr.signEvent(ev); }catch(e){ alert('Could not sign: '+(e&&e.message||e)); return; }
+  const ok=await podRelayPublish(signed);
+  POD.contactsLoaded=false; await loadContacts();
+  closeNewChat();
+  if(!ok) alert('Saved, but publishing to your pod relay failed.');
+}
 async function myPubkey(){
   const me=POD.me;
   if(me&&me.pubkey&&/^[0-9a-f]{64}$/i.test(me.pubkey)) return me.pubkey;
@@ -1036,12 +1086,7 @@ async function syncContacts(){
   const merged=new Set((await relayFollows(pk)).follows);
   if(!isLocalPod()){ try{ const me=await window.Bridges.resolveDid(pk,{resolver:ROSTER_RESOLVER}); (me.follows||[]).forEach(f=>merged.add(f)); }catch{} }
   // nothing to sync yet → let you seed by pubkey (64-char hex, comma/space separated)
-  if(!merged.size){
-    const inp=prompt('No follows found to sync.\nPaste contact pubkey(s) — 64-char hex (comma/space separated):','');
-    if(!inp) return;
-    (inp.match(/[0-9a-f]{64}/gi)||[]).forEach(s=>merged.add(s.toLowerCase()));
-    if(!merged.size){ alert('No valid 64-char hex pubkeys found.'); return; }
-  }
+  if(!merged.size){ alert('No contacts to sync yet. Use New chat (the ✎ button) to add someone by key or pod.'); return; }
   const ev={kind:3, created_at:Math.floor(Date.now()/1000), tags:[...merged].map(p=>['p',p]), content:''};
   let signed; try{ signed=await window.nostr.signEvent(ev); }catch(e){ alert('Could not sign: '+(e&&e.message||e)); return; }
   const ok=await podRelayPublish(signed);
