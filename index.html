@@ -299,6 +299,7 @@
       <div class="search"><span id="searchIco"></span><input id="searchInput" placeholder="Search" /></div>
       <button class="icon-btn" id="podBtn" title="Connect to pod"></button>
     </div>
+    <div id="acctBar"></div>
     <div class="folders" id="folders"></div>
     <div class="chat-list" id="chatList"></div>
     <button class="fab" id="fab" title="New message"></button>
@@ -898,6 +899,7 @@ async function resolveMe(){
   renderMe();
 }
 function renderMe(){
+  renderAccount();
   const h=$('drawerHead'); if(!h) return;
   const me=POD.me;
   if(!me||(!me.pubkey&&!me.webId)){ h.innerHTML=`<div class="av">?</div><b>Not signed in</b><small>tap the cloud to connect</small>`; return; }
@@ -907,6 +909,29 @@ function renderMe(){
   if(me.pod) sub = (me.verified?'✓ bridged':'pod') + (me.name && host ? ' · '+host : '');
   else sub = me.pubkey?'no pod linked':'';
   h.innerHTML=`<div class="av" style="background:${grad(label)}">${ini(label)}</div><b>${esc(label)}</b><small>${esc(sub)}</small>`;
+}
+/* account bar at the top of the sidebar — clear sign-in when logged out, identity when logged in */
+function renderAccount(){
+  const el=$('acctBar'); if(!el) return;
+  const me=POD.me, signedIn=(window.xlogin&&window.xlogin.id)||(me&&(me.pubkey||me.webId));
+  el.style.borderBottom='1px solid var(--border)';
+  if(!signedIn){
+    el.style.padding='8px 10px';
+    el.innerHTML=`<button id="acctSignIn" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--tg,#3390ec);color:#fff;border:0;border-radius:10px;padding:11px 12px;font-size:.95rem;font-weight:600;cursor:pointer">${ic('cloud')}<span>Sign in to your pod</span></button>`;
+    $('acctSignIn').onclick=()=>connectPod();
+    return;
+  }
+  const host = me&&me.pod?hostOf(me.pod):'';
+  const label = (me&&me.name) || (me&&me.webId?hostOf(me.webId):'') || (me&&me.pubkey?me.pubkey.slice(0,8)+'…'+me.pubkey.slice(-4):'You');
+  const sub = me&&me.pod ? ((me.verified?'✓ bridged':'pod')+(host?' · '+host:'')) : (me&&me.pubkey?'no pod linked':'connected');
+  el.style.padding='6px 8px';
+  el.innerHTML=`<div id="acctRow" style="display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;cursor:pointer">
+    <div class="av" style="width:40px;height:40px;flex:0 0 40px;background:${grad(label)}">${ini(label)}</div>
+    <div style="min-width:0;flex:1">
+      <b style="display:block;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</b>
+      <small style="color:var(--text-3);font-size:.78rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</small>
+    </div></div>`;
+  $('acctRow').onclick=()=>openDrawer();
 }
 
 /* contacts roster — a Contacts folder in the sidebar; leverages nostr.social via Bridges.resolveDid (1 cached fetch/contact, no relays) */
