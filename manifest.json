@@ -1,0 +1,13 @@
+{
+  "name": "Pigeon",
+  "short_name": "Pigeon",
+  "description": "Local-first chat on your Solid pod, with Nostr for identity & discovery.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f4f5",
+  "theme_color": "#3a7bd5",
+  "icons": [
+    { "src": "favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable" }
+  ]
+}
