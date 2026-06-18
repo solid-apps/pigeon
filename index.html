@@ -495,7 +495,15 @@ function subtitle(c){
 function renderChat(){
   const c=cur();
   if(!c){
-    $('chat').innerHTML=`<div class="chat-bg"></div><div class="empty-chat"><div class="bubble-info">Select a chat to start messaging</div></div>`;
+    const signedIn=(window.xlogin&&window.xlogin.id)||(POD.me&&(POD.me.pubkey||POD.me.webId));
+    const inner = signedIn
+      ? `<div class="bubble-info">Select a chat to start messaging</div>`
+      : `<div style="display:flex;flex-direction:column;align-items:center;gap:13px;text-align:center;max-width:360px;padding:0 20px">
+           <div style="font-size:1.4rem;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.25)">Welcome to Pigeon</div>
+           <div class="bubble-info">Messages you own — chat on your own Solid pod.</div>
+           <button onclick="connectPod()" style="margin-top:4px;background:var(--tg,#3390ec);color:#fff;border:0;border-radius:22px;padding:12px 28px;font-size:1.02rem;font-weight:600;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.2)">Sign in to your pod</button>
+         </div>`;
+    $('chat').innerHTML=`<div class="chat-bg"></div><div class="empty-chat">${inner}</div>`;
     return;
   }
   $('chat').innerHTML=`
@@ -821,11 +829,17 @@ function podSubscribe(){
 }
 async function connectPod(opts){ opts=opts||{};
   try{
-    let origin=POD.origin;
-    if(!location.protocol.startsWith('http')){ origin=(prompt('Pod origin (where the Plaza room lives):',POD.origin)||'').trim(); if(!origin)return; }
-    POD.origin=origin.replace(/\/+$/,''); localStorage.setItem('pod.origin',POD.origin);
     setPodStatus('connecting');
-    await loadXlogin();
+    try{ await loadXlogin(); }
+    catch(_){
+      // served off-pod (e.g. github.io) — ask which pod to sign in to
+      let host=''; try{ host=new URL(POD.origin).host; }catch{}
+      const guess=(!host||/github\.io$/i.test(host))?'https://':POD.origin;
+      const origin=(prompt('Sign in — enter your Solid pod URL:',guess)||'').trim();
+      if(!origin){ setPodStatus(''); return; }
+      POD.origin=origin.replace(/\/+$/,''); localStorage.setItem('pod.origin',POD.origin);
+      await loadXlogin();
+    }
     if(!window.xlogin||!window.xlogin.id){ window.xlogin.login(); await waitForLogin(); }
     await resolveMe();
     POD.contactsLoaded=false; loadContacts();
